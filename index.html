@@ -232,7 +232,7 @@ async function ready(){
  if(window.__TEST_TOKEN)return true;
  if(!CFG.clientId||/PEGAR/.test(CFG.clientId)){screen(`<p>Falta configurar el ID de la aplicación de Microsoft.</p><p class="ls-mut">Sistemas tiene que registrar la aplicación en Microsoft Entra ID y pegar el <b>ID de aplicación (cliente)</b> y el <b>ID de directorio (inquilino)</b> en <code>PORTAL_CONFIG</code>, al principio de este archivo.</p><p class="ls-mut">Mientras tanto podés recorrer el portal con datos de ejemplo (no lee ni guarda nada).</p><button class="ls-btn" id="lsDemo">Ver con datos de ejemplo</button>`);return demoWait()}
  if(location.protocol==='file:'){screen(`<p>Este archivo tiene que abrirse desde la dirección web donde lo publicó sistemas, no como archivo de la computadora.</p><p class="ls-mut">Mientras tanto podés recorrer el portal con datos de ejemplo (no lee ni guarda nada).</p><button class="ls-btn" id="lsDemo">Ver con datos de ejemplo</button>`);return demoWait()}
- app=new msal.PublicClientApplication({auth:{clientId:CFG.clientId,authority:'https://login.microsoftonline.com/'+(CFG.tenantId||'organizations'),redirectUri:location.origin+location.pathname},cache:{cacheLocation:'localStorage'}});
+ app=new msal.PublicClientApplication({auth:{clientId:CFG.clientId,authority:'https://login.microsoftonline.com/'+(CFG.tenantId||'organizations'),redirectUri:location.origin+location.pathname.replace(/index\.html$/i,'')},cache:{cacheLocation:'localStorage'}});
  await app.initialize();
  const r=await app.handleRedirectPromise().catch(e=>{screen(`<p>No se pudo iniciar sesión: ${String(e.message||e).replace(/</g,'&lt;')}</p><button class="ls-btn" onclick="location.reload()">Reintentar</button>`);throw e});
  account=r?.account||app.getAllAccounts()[0]||null;
