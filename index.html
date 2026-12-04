@@ -1228,7 +1228,7 @@ function upload(key){const inp=document.createElement('input');inp.type='file';i
 
 $('#refresh').onclick=()=>{S.at=null;loadAll(true)};
 
-const TIPOS_LUGAR=['Campo','Depósito','Sucursal','Planta / acopio','Oficina','Otro'];
+const TIPOS_LUGAR=['Campo','Depósito','Sucursal','Sucursal Daser','Planta / acopio','Oficina','Otro'];
 function ubLabel(u){return(u.tipo?u.tipo+' — ':'')+(u.ubic||'(sin nombre)')+(isFinite(u.km)?' · '+fmtN(u.km)+' km':'')+(u.c?'':' · sin ubicación')}
 function ubSelOpts(cli,cur,other){const us=M.byCli[norm(cli)]||[];let h='';if(us.length>1&&!us.some(u=>norm(u.ubic)===norm(cur)))h+=`<option value="">Elegí el lugar (${us.length})…</option>`;
  h+=us.map(u=>`<option value="${esc(u.ubic)}" ${norm(u.ubic)===norm(cur)?'selected':''}>${esc(ubLabel(u))}</option>`).join('');
@@ -1282,20 +1282,24 @@ Object.assign(ACTS,{printNow:t=>printNow(t),rmAsig:t=>rmAsig(t.dataset.id),rmAsi
 
 /* ---------- mapa de clientes (filtros, cercanos, ruta manual) ---------- */
 const SUCPAL=['#1d5bbf','#1d7a48','#c47a00','#b3427a','#6b54c9','#0f8796','#a33b2a','#5a6570','#7a8a00'];
-let CL={ref:null,rad:0,pick:false,route:[],sel:null,suc:'',ven:'',prov:'',tipo:''};
+let CL={ref:null,rad:0,pick:false,route:[],sel:null,suc:'',ven:'',prov:'',tipo:'',orig:''};
+const isSucD=u=>norm(u.tipo)==='sucursaldaser';
+function clOrigins(){return[...(M.depot?[{k:'',t:'Depósito Victoria',c:M.depot.c}]:[]),...M.ub.filter(u=>isSucD(u)&&u.c).map(u=>({k:u.cliente,t:u.cliente.replace(/^sucursal\s*(de)?\s*/i,'Sucursal '),c:u.c}))]}
+function clOrig(){const o=clOrigins();return o.find(x=>x.k===CL.orig)||o[0]||null}
 function sucCol(s){const L=[...new Set(M.ub.map(u=>u.sucD).filter(Boolean))].sort();const i=L.indexOf(s);return i<0?'#8a9099':SUCPAL[i%SUCPAL.length]}
 function clList(){const q=norm(UI.q);return M.ub.filter(u=>u.c&&!/^deposito/.test(norm(u.cliente))).filter(u=>(!CL.suc||u.sucD===CL.suc)&&(!CL.ven||u.vend===CL.ven)&&(!CL.prov||u.prov===CL.prov)&&(!CL.tipo||u.tipo===CL.tipo)&&(!q||norm([u.cliente,u.ubic,u.loc,u.dep,u.prov,u.vend,u.sucD,u.alias].join(' ')).includes(q)))
  .map(u=>(u.d=CL.ref?hav(CL.ref.c,u.c):null,u)).filter(u=>!CL.ref||!CL.rad||u.d<=CL.rad).sort((a,b)=>CL.ref?a.d-b.d:a.cliente.localeCompare(b.cliente,'es'))}
 function vClientesMapa(){const live=S.mode==='live';const L=clList();CL.last=L;const uniq=k=>[...new Set(M.ub.map(u=>u[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
  const sel=(id,lbl,vals,cur)=>`<select data-cl="${id}" aria-label="${lbl}"><option value="">${lbl}</option>${vals.map(v=>`<option ${v===cur?'selected':''}>${esc(v)}</option>`).join('')}</select>`;
- const sucs=uniq('sucD');const rkm=CL.route.length?CL.route.reduce((a,u,i)=>a+hav(i?CL.route[i-1].c:(M.depot?.c||u.c),u.c),0)*1.3:0;
+ const sucs=uniq('sucD');const og=clOrig();const rkm=CL.route.length?CL.route.reduce((a,u,i)=>a+hav(i?CL.route[i-1].c:(og?.c||u.c),u.c),0)*1.3:0;
  $('#view').innerHTML=head('Mapa y rutas de entrega','Clientes por sucursal y vendedor, clientes cercanos a un punto y armado de rutas a mano',null,'')+
  `<div class="tools"><div class="seg"><button type="button" class="btn sm" data-act="rmode" data-m="rutas">Rutas de entrega</button><button type="button" class="btn sm pri" data-act="rmode" data-m="clientes">Clientes</button></div>${search('Buscar cliente, razón social, localidad, vendedor…')}
  ${sel('suc','Todas las sucursales',sucs,CL.suc)}${sel('ven','Todos los vendedores',uniq('vend'),CL.ven)}${sel('prov','Todas las provincias',uniq('prov'),CL.prov)}${sel('tipo','Todo tipo de lugar',uniq('tipo'),CL.tipo)}<button type="button" class="btn sm" data-act="clClear">Limpiar</button></div>
  <div class="rgrid"><div>
   <div class="route"><header><div style="flex:1"><h3>Clientes cerca de un punto</h3><div class="src">${CL.ref?`Referencia: <b>${esc(CL.ref.t)}</b>`:'Elegí un punto en el mapa o tocá "Cercanos" en un cliente. Distancia en línea recta.'}</div></div></header>
    <div class="tools" style="padding:0 12px 10px"><button type="button" class="btn sm ${CL.pick?'pri':''}" data-act="clPick">${CL.pick?'Tocá el mapa…':'Elegir punto en el mapa'}</button>${M.depot?'<button type="button" class="btn sm" data-act="clDepot">Desde el depósito</button>':''}<select data-cl="rad" aria-label="Radio">${[[0,'Sin radio'],[10,'10 km'],[25,'25 km'],[50,'50 km'],[100,'100 km'],[200,'200 km']].map(([v,l])=>`<option value="${v}" ${+CL.rad===v?'selected':''}>${l}</option>`).join('')}</select>${CL.ref?'<button type="button" class="btn sm" data-act="clNoRef">Quitar</button>':''}</div></div>
-  <div class="route"><header><div style="flex:1"><h3>Ruta armada a mano</h3><div class="src">${CL.route.length?`${CL.route.length} parada${CL.route.length>1?'s':''} · ~${fmtN(Math.round(rkm))} km desde el depósito (estimado)`:'Agregá clientes con "+ Ruta". Google Maps acepta hasta 10 paradas.'}</div></div></header>
+  <div class="route"><header><div style="flex:1"><h3>Ruta armada a mano</h3><div class="src">${CL.route.length?`${CL.route.length} parada${CL.route.length>1?'s':''} · ~${fmtN(Math.round(rkm))} km desde ${esc(og?.t||'el depósito')} (estimado)`:'Agregá clientes con "+ Ruta". Google Maps acepta hasta 10 paradas.'}</div></div></header>
+   ${clOrigins().length>1?`<div class="tools" style="padding:0 12px 8px"><label class="src" style="display:flex;gap:6px;align-items:center;width:100%">★ Sale desde<select data-cl="orig" aria-label="Punto de partida" style="flex:1">${clOrigins().map(o=>`<option value="${esc(o.k)}" ${o.k===(og?.k??'')?'selected':''}>${esc(o.t)}</option>`).join('')}</select></label></div>`:''}
    ${CL.route.length?`<ol>${CL.route.map((u,i)=>`<li><div style="display:flex;gap:6px;align-items:flex-start"><div style="flex:1">${esc(u.cliente)}<small>${esc(u.ubic||u.loc||'')}</small></div><button type="button" class="btn sm" data-act="clDel" data-i="${i}" aria-label="Quitar parada">✕</button></div></li>`).join('')}</ol>
    <footer><button type="button" class="btn sm" data-act="clOpt">Ordenar por cercanía</button><button type="button" class="btn sm" data-act="clEmpty">Vaciar</button><a class="btn sm pri" href="${esc(clRouteUrl())}" target="_blank" rel="noopener">Abrir en Google Maps</a></footer>`:''}</div>
   <div class="route"><header><div style="flex:1"><h3>${L.length} de ${M.ub.filter(u=>u.c).length} lugares</h3><div class="chips">${sucs.filter(s=>L.some(u=>u.sucD===s)).map(s=>`<span><span class="dot" style="background:${sucCol(s)}"></span>${esc(s)} ${L.filter(u=>u.sucD===s).length}</span>`).join('')}${L.some(u=>!u.sucD)?`<span><span class="dot" style="background:#8a9099"></span>Sin sucursal ${L.filter(u=>!u.sucD).length}</span>`:''}</div></div><button type="button" class="btn sm" data-act="clCsv">Exportar CSV</button></header>
@@ -1303,10 +1307,10 @@ function vClientesMapa(){const live=S.mode==='live';const L=clList();CL.last=L;c
     <div class="clbtns"><button type="button" class="btn sm" data-act="clAdd" data-i="${i}">+ Ruta</button><button type="button" class="btn sm" data-act="clNear" data-i="${i}">Cercanos</button><a class="btn sm" href="https://www.google.com/maps?q=${u.c.lat},${u.c.lng}" target="_blank" rel="noopener">Maps</a></div></div></div>`}).join('')}${L.length>250?`<div class="src" style="padding:8px 12px">… y ${L.length-250} más: afiná los filtros o exportá a CSV.</div>`:''}</div></div>
  </div><div class="mapbox" id="map"></div></div>`;
  MAP.rt=false;MAP.cl=true;MAP.lines=[];MAP.pts=L.map(u=>({c:u.c,col:sucCol(u.sucD),t:u.cliente,s:[u.ubic,u.loc,u.vend].filter(Boolean).join(' · '),ci:M.ub.indexOf(u),url:`https://www.google.com/maps?q=${u.c.lat},${u.c.lng}`}));
- if(CL.route.length)MAP.lines=[{col:'#c0392b',seq:(M.depot?[M.depot.c]:[]).concat(CL.route.map(u=>u.c))}];
+ if(CL.route.length)MAP.lines=[{col:'#c0392b',seq:(og?[og.c]:[]).concat(CL.route.map(u=>u.c))}];
  initMap('');if(CL.pick)MAP.el.classList.add('picking')}
-function clRouteUrl(){const r=CL.route.slice(0,10).map(u=>`${u.c.lat},${u.c.lng}`);if(!r.length)return'';const o=M.depot?`${M.depot.c.lat},${M.depot.c.lng}`:r.shift();const dest=r.pop()||o;return`https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${dest}${r.length?'&waypoints='+encodeURIComponent(r.join('|')):''}&travelmode=driving`}
-function clDrawExtra(k){let s='';if(CL.ref){const[x,y]=P(CL.ref.c.lng,CL.ref.c.lat);if(CL.rad){const ry=CL.rad/111.32,rx=CL.rad/(111.32*Math.cos(CL.ref.c.lat*Math.PI/180)/K);s+=`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="rgba(29,122,72,.08)" stroke="#1d7a48" stroke-width="${1.5*k}"/>`}
+function clRouteUrl(){const r=CL.route.slice(0,10).map(u=>`${u.c.lat},${u.c.lng}`);if(!r.length)return'';const og=clOrig();const o=og?`${og.c.lat},${og.c.lng}`:r.shift();const dest=r.pop()||o;return`https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${dest}${r.length?'&waypoints='+encodeURIComponent(r.join('|')):''}&travelmode=driving`}
+function clDrawExtra(k){let s='';const og=clOrig();for(const o of clOrigins()){const[x,y]=P(o.c.lng,o.c.lat);const R=(o.k===(og?.k??'')?11:8)*k,r2=R*.45;let d='';for(let i=0;i<10;i++){const a=Math.PI/5*i-Math.PI/2,rr=i%2?r2:R;d+=(i?'L':'M')+(x+rr*Math.cos(a)).toFixed(1)+' '+(y+rr*Math.sin(a)).toFixed(1)}s+=`<path d="${d}Z" style="fill:#ffb703;stroke:#1d3557" stroke-width="${1.5*k}"><title>${esc(o.t)}</title></path>`}if(CL.ref){const[x,y]=P(CL.ref.c.lng,CL.ref.c.lat);if(CL.rad){const ry=CL.rad/111.32,rx=CL.rad/(111.32*Math.cos(CL.ref.c.lat*Math.PI/180)/K);s+=`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="rgba(29,122,72,.08)" stroke="#1d7a48" stroke-width="${1.5*k}"/>`}
   s+=`<path d="M${x} ${y-14*k} l${6*k} ${8*k} h${-12*k}z M${x} ${y} " style="fill:#c0392b"/><circle cx="${x}" cy="${y}" r="${5*k}" style="fill:#c0392b;stroke:#fff" stroke-width="${2*k}"><title>Referencia: ${esc(CL.ref.t)}</title></circle>`}return s}
 async function clCsv(){const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const hd=['Cliente','Tipo de lugar','Lugar de descarga','Localidad','Departamento','Provincia','Vendedor','Sucursal Daser','Km desde depósito','Distancia al punto (km)','Latitud','Longitud','Link Google Maps'];
  const rows=(CL.last||[]).map(u=>[u.cliente,u.tipo,u.ubic,u.loc,u.dep,u.prov,u.vend,u.sucD,isFinite(u.km)?u.km:'',u.d!=null?u.d.toFixed(1):'',u.c.lat,u.c.lng,`https://www.google.com/maps?q=${u.c.lat},${u.c.lng}`].map(c).join(';'));
@@ -1317,7 +1321,7 @@ function clSvgClick(e,svg){const g=e.target.closest('[data-ci]');if(CL.pick){con
  if(g){const i=+g.dataset.ci;CL.sel=i;render();setTimeout(()=>document.querySelector('.clit.sel')?.scrollIntoView({block:'nearest'}),0)}}
 Object.assign(ACTS,{rmode:t=>{UI.rmode=t.dataset.m;render()},clPick:()=>{CL.pick=!CL.pick;render()},clDepot:()=>{if(M.depot){CL.ref={c:M.depot.c,t:'Depósito'};if(!CL.rad)CL.rad=50;render()}},clNoRef:()=>{CL.ref=null;render()},
  clNear:t=>{const u=M.ub[+t.dataset.i];CL.ref={c:u.c,t:u.cliente};if(!CL.rad)CL.rad=50;CL.sel=+t.dataset.i;render()},clAdd:t=>{const u=M.ub[+t.dataset.i];if(!CL.route.includes(u))CL.route.push(u);render()},clDel:t=>{CL.route.splice(+t.dataset.i,1);render()},
- clEmpty:()=>{CL.route=[];render()},clOpt:()=>{CL.route=optimize(CL.route.map(u=>({c:u.c,u})),M.depot?.c||null).map(s=>s.u);render()},clClear:()=>{Object.assign(CL,{suc:'',ven:'',prov:'',tipo:'',rad:0,ref:null});UI.q='';render()},clCsv:()=>clCsv()});
+ clEmpty:()=>{CL.route=[];render()},clOpt:()=>{CL.route=optimize(CL.route.map(u=>({c:u.c,u})),M.depot?.c||null).map(s=>s.u);render()},clClear:()=>{Object.assign(CL,{suc:'',ven:'',prov:'',tipo:'',rad:0,ref:null,orig:''});UI.q='';render()},clCsv:()=>clCsv()});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset?.cl){CL[t.dataset.cl]=t.dataset.cl==='rad'?+t.value:t.value;render()}});
 
 /* ---------- arranque ---------- */
